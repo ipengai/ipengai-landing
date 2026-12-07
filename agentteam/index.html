@@ -454,5 +454,50 @@
       <span><a href="../">返回品牌主页</a> · <a href="mailto:service@ipengai.cn">service@ipengai.cn</a></span>
     </div>
   </footer>
+  <script>
+    // Carry only campaign labels across subdomains; no referrer/URL/identity storage.
+    (function () {
+      var keys = ['utm_source', 'utm_medium', 'utm_campaign'];
+      var sources = ['zhihu', 'xiaohongshu', 'wechat', 'baidu', 'google',
+                     'bing', 'douyin', 'bilibili', 'weibo', 'newsletter'];
+      var slug = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/;
+      var storageKey = 'agentteam_campaign_v1';
+      function clean(params) {
+        var tags = {};
+        for (var i = 0; i < keys.length; i++) {
+          var values = params.getAll(keys[i]);
+          if (values.length > 1) return {};
+          var value = values[0] || '';
+          if (value && !slug.test(value)) return {};
+          if (value) tags[keys[i]] = value;
+        }
+        return sources.indexOf(tags.utm_source) >= 0 ? tags : {};
+      }
+      var tags = clean(new URLSearchParams(window.location.search));
+      try {
+        var saved = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
+        var prior = saved && clean(new URLSearchParams(saved.tags));
+        if (saved && Date.now() >= saved.started &&
+            Date.now() - saved.started < 30 * 60 * 1000 && prior.utm_source) {
+          tags = prior;
+        } else if (tags.utm_source) {
+          sessionStorage.setItem(storageKey, JSON.stringify({tags: tags, started: Date.now()}));
+        }
+      } catch (e) { /* Storage blocked: current query tags still reach checkout. */ }
+      var link = document.getElementById('buy-huma');
+      var target = new URL(link.href);
+      if (target.origin !== 'https://huma.ipengai.cn' || target.pathname !== '/checkout') return;
+      // An already tagged purchase URL owns its attribution; do not merge campaigns.
+      if (!keys.some(function (key) { return target.searchParams.has(key); })) {
+        keys.forEach(function (key) {
+          if (tags[key]) target.searchParams.set(key, tags[key]);
+        });
+      }
+      if (!target.searchParams.has('entry_point')) {
+        target.searchParams.set('entry_point', 'agentteam_product');
+      }
+      link.href = target.href;
+    })();
+  </script>
 </body>
 </html>
